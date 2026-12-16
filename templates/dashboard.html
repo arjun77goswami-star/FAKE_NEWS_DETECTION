@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Fake News Detector | Analytics Dashboard</title>
+    <meta name="description" content="Machine Learning Evaluation Metrics & Analytics Dashboard.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Local Chart.js for 100% Offline Support -->
+    <script src="{{ url_for('static', filename='chart.min.js') }}"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Navigation Header -->
+        <nav class="navbar">
+            <div class="nav-brand">
+                <span>📰 Fake News AI</span>
+            </div>
+            <div class="nav-links">
+                <a href="/" class="nav-item">🔍 News Analyzer</a>
+                <a href="/dashboard" class="nav-item active">📊 Analytics Dashboard</a>
+            </div>
+        </nav>
+
+        <!-- Header -->
+        <header class="header">
+            <span class="badge-tag">📊 Model Performance Analytics</span>
+            <h1>Model Benchmarks & Metrics</h1>
+            <p>Comparative analysis of Naive Bayes, Logistic Regression, Random Forest, and SVM models evaluated on Accuracy, Precision, Recall, and F1-Score.</p>
+        </header>
+
+        <!-- Stat Cards Grid -->
+        <div class="grid-stats">
+            <div class="stat-card">
+                <div class="stat-header">
+                    <span class="stat-label">Total Analyzed Articles</span>
+                    <span class="stat-icon">📄</span>
+                </div>
+                <span class="stat-value stat-highlight">{{ total_predictions }}</span>
+                <span class="stat-sub">Tracked in SQLite database</span>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-header">
+                    <span class="stat-label">Best Model Selected</span>
+                    <span class="stat-icon">🏆</span>
+                </div>
+                <span class="stat-value" style="font-size: 1.5rem;">{{ metrics.best_model if metrics and metrics.best_model else 'N/A' }}</span>
+                <span class="stat-sub">Based on highest weighted F1-Score</span>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-header">
+                    <span class="stat-label">Top Model F1-Score</span>
+                    <span class="stat-icon">🎯</span>
+                </div>
+                <span class="stat-value" style="color: #34d399;">
+                    {% if metrics and metrics.best_model_f1 %}
+                        {{ (metrics.best_model_f1 * 100) | round(2) }}%
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </span>
+                <span class="stat-sub">Optimal precision-recall balance</span>
+            </div>
+        </div>
+
+        <!-- Dynamic Chart.js Bar Chart -->
+        <section class="card">
+            <h2 style="font-size: 1.3rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <span>📊 Model Metrics Comparison</span>
+            </h2>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.25rem;">
+                Comparing <strong>Accuracy</strong>, <strong>Precision</strong>, <strong>Recall</strong>, and <strong>F1-Score</strong> across all trained algorithms.
+            </p>
+
+            <div class="chart-container">
+                <canvas id="metricsChart"></canvas>
+            </div>
+        </section>
+
+        <!-- 2x2 Confusion Matrix for Best Model -->
+        <section class="card">
+            <h2 style="font-size: 1.3rem; margin-bottom: 0.5rem;">
+                🎯 Confusion Matrix (Best Model: <strong>{{ metrics.best_model if metrics and metrics.best_model else 'N/A' }}</strong>)
+            </h2>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                Breakdown of True Positives, True Negatives, False Positives, and False Negatives on test set predictions.
+            </p>
+
+            {% if metrics and metrics.confusion_matrix %}
+            <div class="confusion-matrix-wrapper">
+                <table class="confusion-matrix-table">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>Predicted Real (0)</th>
+                            <th>Predicted Fake (1)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>Actual Real (0)</th>
+                            <td class="matrix-cell tn">
+                                <span class="cell-label">True Negative (TN)</span>
+                                <span class="cell-val">{{ metrics.confusion_matrix[0][0] }}</span>
+                            </td>
+                            <td class="matrix-cell fp">
+                                <span class="cell-label">False Positive (FP)</span>
+                                <span class="cell-val">{{ metrics.confusion_matrix[0][1] }}</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Actual Fake (1)</th>
+                            <td class="matrix-cell fn">
+                                <span class="cell-label">False Negative (FN)</span>
+                                <span class="cell-val">{{ metrics.confusion_matrix[1][0] }}</span>
+                            </td>
+                            <td class="matrix-cell tp">
+                                <span class="cell-label">True Positive (TP)</span>
+                                <span class="cell-val">{{ metrics.confusion_matrix[1][1] }}</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="color: var(--text-muted); text-align: center;">Confusion matrix data not available. Please run <code>python -m ml.train</code> to generate model metrics.</p>
+            {% endif %}
+        </section>
+
+        <!-- Prediction History Table -->
+        <section class="card history-section">
+            <h2>📜 Recent Predictions History (SQLite Log)</h2>
+            <div class="table-wrapper">
+                {% if history and history|length > 0 %}
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>#ID</th>
+                            <th>Analyzed News Content</th>
+                            <th>Prediction</th>
+                            <th>Confidence</th>
+                            <th>Model Used</th>
+                            <th>Date & Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in history %}
+                        <tr>
+                            <td>#{{ row.id }}</td>
+                            <td class="text-cell" title="{{ row.text }}">{{ row.text }}</td>
+                            <td>
+                                <span class="pill-sm {% if 'Real' in row.prediction %}real{% else %}fake{% endif %}">
+                                    {{ row.prediction }}
+                                </span>
+                            </td>
+                            <td><strong>{{ row.confidence }}%</strong></td>
+                            <td>{{ row.model_name }}</td>
+                            <td style="color: var(--text-muted); font-size: 0.85rem;">{{ row.created_at }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p style="color: var(--text-muted); text-align: center; padding: 1.5rem 0;">No prediction history recorded yet.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <!-- Chart.js Initialization Script -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            // Dynamically parse backend metrics object safely
+            const rawMetrics = {{ metrics | tojson | safe }};
+            
+            if (rawMetrics && rawMetrics.models) {
+                const modelNames = Object.keys(rawMetrics.models);
+                
+                const accuracyData = modelNames.map(m => (rawMetrics.models[m].accuracy * 100).toFixed(2));
+                const precisionData = modelNames.map(m => (rawMetrics.models[m].precision * 100).toFixed(2));
+                const recallData = modelNames.map(m => (rawMetrics.models[m].recall * 100).toFixed(2));
+                const f1Data = modelNames.map(m => (rawMetrics.models[m].f1_score * 100).toFixed(2));
+
+                const ctx = document.getElementById('metricsChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: modelNames,
+                        datasets: [
+                            {
+                                label: 'Accuracy (%)',
+                                data: accuracyData,
+                                backgroundColor: 'rgba(99, 102, 241, 0.8)',
+                                borderColor: '#6366f1',
+                                borderWidth: 1,
+                                borderRadius: 6
+                            },
+                            {
+                                label: 'Precision (%)',
+                                data: precisionData,
+                                backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                                borderColor: '#10b981',
+                                borderWidth: 1,
+                                borderRadius: 6
+                            },
+                            {
+                                label: 'Recall (%)',
+                                data: recallData,
+                                backgroundColor: 'rgba(245, 158, 11, 0.8)',
+                                borderColor: '#f59e0b',
+                                borderWidth: 1,
+                                borderRadius: 6
+                            },
+                            {
+                                label: 'F1-Score (%)',
+                                data: f1Data,
+                                backgroundColor: 'rgba(236, 72, 153, 0.8)',
+                                borderColor: '#ec4899',
+                                borderWidth: 1,
+                                borderRadius: 6
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    color: '#cbd5e1',
+                                    font: { family: 'Inter', size: 12, weight: '600' },
+                                    usePointStyle: true,
+                                    padding: 20
+                                }
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                titleFont: { family: 'Inter', size: 13, weight: 'bold' },
+                                bodyFont: { family: 'Inter', size: 12 },
+                                padding: 12,
+                                cornerRadius: 10,
+                                callbacks: {
+                                    label: function(context) {
+                                        return ` ${context.dataset.label}: ${context.raw}%`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: { color: '#94a3b8', font: { family: 'Inter', size: 11, weight: '500' } },
+                                grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                ticks: { 
+                                    color: '#94a3b8', 
+                                    font: { family: 'Inter', size: 11 },
+                                    callback: function(value) { return value + '%'; }
+                                },
+                                grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>

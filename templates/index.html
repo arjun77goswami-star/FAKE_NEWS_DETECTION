@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Fake News Detector | Analyzer</title>
+    <meta name="description" content="AI-Powered Fake News Detector built with Scikit-Learn, NLTK, Flask, and SQLite.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Navigation Header -->
+        <nav class="navbar">
+            <div class="nav-brand">
+                <span>📰 Fake News AI</span>
+            </div>
+            <div class="nav-links">
+                <a href="/" class="nav-item active">🔍 News Analyzer</a>
+                <a href="/dashboard" class="nav-item">📊 Analytics Dashboard</a>
+            </div>
+        </nav>
+
+        <!-- Header -->
+        <header class="header">
+            <span class="badge-tag">🤖 Natural Language Processing & ML</span>
+            <h1>AI Fake News Detector</h1>
+            <p>Enter any news article or headline below to evaluate its authenticity using trained machine learning models.</p>
+        </header>
+
+        <!-- Main Input Card -->
+        <main class="card">
+            <form action="/predict" method="POST" id="predict-form">
+                <div class="form-group">
+                    <label for="news_text">
+                        <span>News Article / Headline Text</span>
+                        <span style="font-size: 0.8rem; color: var(--text-muted);">Supports raw text or headlines</span>
+                    </label>
+                    <textarea id="news_text" name="news_text" placeholder="Paste article content or news headline here..." required>{% if result %}{{ result.text }}{% endif %}</textarea>
+                </div>
+                <button type="submit" class="btn-analyze" id="analyze-btn">
+                    <span>⚡ Analyze News Authenticity</span>
+                </button>
+            </form>
+
+            <!-- External Fact Check Card (If Match Found) -->
+            {% if result and result.fact_check %}
+            <div class="fact-check-card">
+                <div class="fact-check-header">
+                    <span class="fact-check-title">🛡️ Verified External Fact-Check</span>
+                    <span class="publisher-name">Publisher: <strong>{{ result.fact_check.publisher }}</strong></span>
+                </div>
+                
+                <p class="fact-claim-text">"{{ result.fact_check.claim_text }}"</p>
+                
+                <div class="fact-check-footer">
+                    <div>
+                        <span class="fact-rating-label">Official Rating:</span>
+                        {% set rating_lower = result.fact_check.rating | lower %}
+                        {% if 'false' in rating_lower or 'fake' in rating_lower or 'pants' in rating_lower or 'incorrect' in rating_lower %}
+                            <span class="fact-badge fact-badge-false">{{ result.fact_check.rating }}</span>
+                        {% elif 'true' in rating_lower or 'correct' in rating_lower or 'accurate' in rating_lower %}
+                            <span class="fact-badge fact-badge-true">{{ result.fact_check.rating }}</span>
+                        {% else %}
+                            <span class="fact-badge fact-badge-misleading">{{ result.fact_check.rating }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if result.fact_check.url %}
+                    <a href="{{ result.fact_check.url }}" target="_blank" rel="noopener noreferrer" class="fact-check-link">
+                        Read Full Fact-Check Article →
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% elif result and not result.fact_check %}
+            <div class="no-fact-check-tag">
+                <span>ℹ️ No verified external fact-check found — relying on ML stylistic analysis.</span>
+            </div>
+            {% endif %}
+
+            <!-- Results Display Card -->
+            {% if result %}
+            <div class="result-card {% if 'Real' in result.prediction %}real-news{% else %}fake-news{% endif %}" id="result-display">
+                <div class="result-header">
+                    <div>
+                        <span style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">VERDICT</span>
+                        <span class="status-pill {% if 'Real' in result.prediction %}real{% else %}fake{% endif %}">
+                            {{ result.prediction }}
+                        </span>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">CONFIDENCE SCORE</span>
+                        <span class="confidence-score">{{ result.confidence }}%</span>
+                    </div>
+                </div>
+
+                <!-- Explainable AI Top Features Section -->
+                {% if result.explanation_features and result.explanation_features|length > 0 %}
+                <div class="xai-section" style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+                    <h4 style="font-size: 0.95rem; font-weight: 700; color: #e2e8f0; margin-bottom: 0.6rem;">
+                        Features influencing {{ result.prediction }}
+                    </h4>
+                    <div class="feature-tags" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+                        {% for word in result.explanation_features %}
+                        <span style="background: rgba(99, 102, 241, 0.18); border: 1px solid rgba(99, 102, 241, 0.35); color: #c7d2fe; padding: 0.35rem 0.8rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600;">
+                            🔑 {{ word }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <p class="xai-disclaimer" style="font-size: 0.8rem; color: var(--text-muted); font-style: italic; line-height: 1.4;">
+                        These features explain patterns used by the Machine Learning model and are not proof of factual truth or falsity.
+                    </p>
+                </div>
+                {% endif %}
+
+                <div class="model-info" style="margin-top: 1rem;">
+                    <span><strong>Engine Model:</strong> {{ result.model_name }}</span>
+                    <span>•</span>
+                    <span><strong>Vectorizer:</strong> TF-IDF (Unigrams + Bigrams)</span>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if error %}
+            <div style="margin-top: 1.5rem; padding: 1rem 1.25rem; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; border-radius: 12px; font-size: 0.95rem;">
+                ⚠️ <strong>Error:</strong> {{ error }}
+            </div>
+            {% endif %}
+        </main>
+
+        <!-- Prediction History Section -->
+        <section class="card history-section">
+            <h2>📜 Recent Predictions History (SQLite Database)</h2>
+            
+            <div class="table-wrapper">
+                {% if history and history|length > 0 %}
+                <table class="history-table" id="history-table">
+                    <thead>
+                        <tr>
+                            <th>#ID</th>
+                            <th>Analyzed News Content</th>
+                            <th>Prediction</th>
+                            <th>Confidence</th>
+                            <th>Model</th>
+                            <th>Date & Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in history %}
+                        <tr>
+                            <td>#{{ row.id }}</td>
+                            <td class="text-cell" title="{{ row.text }}">{{ row.text }}</td>
+                            <td>
+                                <span class="pill-sm {% if 'Real' in row.prediction %}real{% else %}fake{% endif %}">
+                                    {{ row.prediction }}
+                                </span>
+                            </td>
+                            <td><strong>{{ row.confidence }}%</strong></td>
+                            <td>{{ row.model_name }}</td>
+                            <td style="color: var(--text-muted); font-size: 0.85rem;">{{ row.created_at }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p style="color: var(--text-muted); text-align: center; padding: 1.5rem 0;">
+                    No prediction history found. Enter text above to analyze your first news item!
+                </p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</body>
+</html>
